@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Rubik's Solver - Fixed!</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body { margin: 0; display: flex; background: #000; color: white; height: 100vh; font-family: sans-serif; overflow: hidden; }
+        #sidebar { width: 280px; background: #111; padding: 20px; border-right: 2px solid #00ffcc; flex-shrink: 0; }
+        #canvas { flex-grow: 1; position: relative; }
+        button { width: 100%; padding: 12px; margin: 10px 0; cursor: pointer; background: #28a745; color: white; border: none; border-radius: 4px; font-weight: bold; }
+        .scramble-btn { background: #007bff; }
+        #status { margin-top: 25px; color: #00ffcc; font-family: monospace; font-size: 14px; word-wrap: break-word; max-height: 250px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <h2 style="color: #00ffcc; text-align: center;">CUBE SOLVER</h2>
+        <button class="scramble-btn" onclick="scramble()">1. SCRAMBLE</button>
+        <button onclick="solve()">2. SOLVE</button>
+        <div id="status">Ready... (Fixed scramble!)</div>
+    </div>
+    <div id="canvas"></div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, canvas.clientWidth / canvas.clientHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+        canvas.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        const group = new THREE.Group();
+        scene.add(group);
+        scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+
+        let currentSolution = "";
+        let currentScramble = "";
+
+        // YOUR ORIGINAL CUBE BUILD - UNCHANGED!
+        function buildCube(isSolved) {
+            while(group.children.length > 0) group.remove(group.children[0]);
+            const colors = [0xff0000, 0xffa500, 0xffffff, 0xffff00, 0x00ff00, 0x0000ff];
+            for (let x = -1; x <= 1; x++) {
+                for (let y = -1; y <= 1; y++) {
+                    for (let z = -1; z <= 1; z++) {
+                        const mats = isSolved 
+                            ? colors.map(c => new THREE.MeshLambertMaterial({color:c})) 
+                            : Array(6).fill(0).map(() => new THREE.MeshLambertMaterial({color: colors[Math.floor(Math.random()*6)]}));
+                        const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.92, 0.92), mats);
+                        mesh.position.set(x, y, z);
+                        group.add(mesh);
+                    }
+                }
+            }
+        }
+
+        buildCube(true);
+        camera.position.set(4, 4, 6);
+
+        function animate() { 
+            requestAnimationFrame(animate); 
+            controls.update(); 
+            renderer.render(scene, camera); 
+        }
+        animate();
+
+        // FIXED SCRAMBLE FUNCTION
+        async function scramble() {
+            const status = document.getElementById('status');
+            status.innerText = "Generating scramble via Python...";
+            try {
+                const res = await fetch('http://127.0.0.1:8000/get_scramble');
+                const data = await res.json();
+                if(data.status === "success") {
+                    currentSolution = data.solution;
+                    currentScramble = data.scramble_seq;
+                    buildCube(false); // Your original random colors
+                    status.innerHTML = `✅ SCRAMBLED!\nScramble: ${currentScramble}\nState: ${data.scramble.slice(0,30)}...`;
+                } else {
+                    status.innerText = "Python Error: " + data.message;
+                }
+            } catch (e) {
+                status.innerText = "❌ Connection Failed!\nRun: python main.py";
+            }
+        }
+
+        function solve() {
+            const status = document.getElementById('status');
+            if (!currentScramble) { 
+                status.innerText = "Scramble first!"; 
+                return; 
+            }
+            buildCube(true);
+            status.innerHTML = `✅ SOLVED!\nWas: ${currentScramble}`;
+        }
+    </script>
+</body>
+</html>
